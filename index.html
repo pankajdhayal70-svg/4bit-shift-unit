@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4-Bit Shift Unit — Left, Right &amp; Circular Shifter Lab</title>
+  <meta name="description" content="Interactive 4-bit Left, Right, and Circular Shift Unit simulator with 4:1 MUX hardware schematic, live bit-routing animation, truth table, and Verilog HDL." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">
+          <span>4b</span>
+        </div>
+        <div>
+          <h1>4-Bit Shift Unit</h1>
+          <p class="subtitle">Left &middot; Right &middot; Circular Combinational &amp; Step Shifter</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="status-pill" id="modeBadge" title="Active control select lines S1 S0">
+          <span class="dot"></span>
+          <span id="modeBadgeText">S1S0 = 00 &middot; SHL (k=1)</span>
+        </div>
+        <button type="button" class="btn btn-ghost" id="themeToggle" aria-label="Toggle light or dark theme">
+          <span id="themeIcon">&#9788;</span>
+          <span id="themeLabel">Light</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workbench Grid -->
+    <main class="workbench">
+      <!-- Left Column: Controls & Input Register -->
+      <section class="panel control-panel" aria-label="Shift Unit Controls">
+        <div class="panel-header">
+          <h2>1. Data Input &amp; Controls</h2>
+          <span class="kbd-hint">Keys: 1–4 flip bits &middot; Space steps</span>
+        </div>
+
+        <!-- 4-Bit Input A -->
+        <div class="block">
+          <div class="block-label-row">
+            <span class="block-label">4-Bit Input Vector <code>A[3:0]</code></span>
+            <span class="radix-inline" id="inputRadixSummary">1010 &middot; 10 &middot; 0xA</span>
+          </div>
+
+          <div class="bit-grid" id="inputBitGrid" role="group" aria-label="4-bit input toggles">
+            <!-- Rendered by app.js -->
+          </div>
+
+          <div class="preset-row" role="group" aria-label="Input bit presets">
+            <button type="button" class="chip" data-preset="1010">1010</button>
+            <button type="button" class="chip" data-preset="1100">1100</button>
+            <button type="button" class="chip" data-preset="0001">0001</button>
+            <button type="button" class="chip" data-preset="1001">1001</button>
+            <button type="button" class="chip" data-preset="1111">1111</button>
+            <button type="button" class="chip chip-action" id="btnInvert">~A</button>
+            <button type="button" class="chip chip-action" id="btnRandom">Rand</button>
+            <button type="button" class="chip chip-action" id="btnZero">0000</button>
+          </div>
+        </div>
+
+        <!-- Operation Mode Select (S1 S0) -->
+        <div class="block">
+          <div class="block-label-row">
+            <span class="block-label">Operation Select <code>S[1:0]</code></span>
+            <span class="muted-tag" id="modeHint">Linear Shift</span>
+          </div>
+
+          <div class="mode-grid" id="modeGrid" role="radiogroup" aria-label="Shift operation mode">
+            <!-- Rendered by app.js -->
+          </div>
+        </div>
+
+        <!-- Shift Amount & Serial Fill -->
+        <div class="param-row">
+          <div class="block param-block">
+            <div class="block-label-row">
+              <span class="block-label">Shift Amount <code>k</code></span>
+            </div>
+            <div class="segmented" id="shamtGroup" role="radiogroup" aria-label="Shift amount">
+              <button type="button" class="seg-btn" data-k="0">0</button>
+              <button type="button" class="seg-btn active" data-k="1">1</button>
+              <button type="button" class="seg-btn" data-k="2">2</button>
+              <button type="button" class="seg-btn" data-k="3">3</button>
+            </div>
+          </div>
+
+          <div class="block param-block">
+            <div class="block-label-row">
+              <span class="block-label">Serial Fill <code>I_in</code></span>
+              <span class="muted-tag" id="fillStatusTag">Active</span>
+            </div>
+            <div class="segmented" id="fillGroup" role="radiogroup" aria-label="Serial fill bit">
+              <button type="button" class="seg-btn active" data-fill="0">0</button>
+              <button type="button" class="seg-btn" data-fill="1">1</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sequential Step / Clock -->
+        <div class="block clock-block">
+          <div class="block-label-row">
+            <span class="block-label">Sequential Clock Feedback</span>
+            <span class="muted-tag">Cycle #<span id="cycleCount">0</span></span>
+          </div>
+          <div class="clock-actions">
+            <button type="button" class="btn btn-primary" id="btnStep">
+              <span>&#9654; Step Clock (Y &rarr; A)</span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="btnAutoClock" aria-pressed="false">
+              <span>&#8635; Auto</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="btnReset">Reset</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Output Register & Interactive Hardware Schematic -->
+      <section class="panel visual-panel" aria-label="Shift Unit Output and Schematic">
+        <!-- Output Display -->
+        <div class="output-header">
+          <div>
+            <h2>2. Shifted Output <code>Y[3:0]</code> &amp; Flags</h2>
+            <p class="op-desc" id="opDescription">Shifts all bits toward MSB (left); vacated LSB positions are filled with I_in.</p>
+          </div>
+          <div class="flags-row">
+            <div class="flag-pill" id="carryFlagPill" title="Last bit shifted out or wrapped">
+              <span class="flag-name">C_out</span>
+              <span class="flag-val" id="carryFlagVal">0</span>
+            </div>
+            <div class="flag-pill" id="zeroFlagPill" title="High when Y == 0000">
+              <span class="flag-name">Z</span>
+              <span class="flag-val" id="zeroFlagVal">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="output-strip">
+          <div class="bit-grid output-bit-grid" id="outputBitGrid" aria-label="4-bit output display">
+            <!-- Rendered by app.js -->
+          </div>
+          <div class="radix-cards" id="radixCards">
+            <!-- Rendered by app.js -->
+          </div>
+        </div>
+
+        <!-- Interactive SVG Hardware Schematic -->
+        <div class="schematic-card">
+          <div class="schematic-toolbar">
+            <span class="block-label">3. Interactive 4:1 MUX Bit-Routing Schematic</span>
+            <div class="legend">
+              <span class="legend-item"><i class="swatch swatch-active"></i>Active Path (1)</span>
+              <span class="legend-item"><i class="swatch swatch-zero"></i>Active Path (0)</span>
+              <span class="legend-item"><i class="swatch swatch-wrap"></i>Circular Wrap / Carry</span>
+            </div>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="schematicSvg" viewBox="0 0 760 360" role="img" aria-label="4-bit shift unit circuit schematic">
+              <!-- Populated dynamically by app.js -->
+            </svg>
+          </div>
+
+          <div class="schematic-inspector" id="schematicInspector">
+            Hover any MUX or output bit above to inspect its exact signal route and Boolean equation.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Reference & Verification Tabs -->
+    <section class="panel tabs-panel" aria-label="Architecture Reference">
+      <div class="tabs-bar" role="tablist">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="mux">
+          4:1 MUX Truth Table &amp; Equations
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="trace">
+          Clock Step Trace (<span id="traceCount">0</span>)
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="verilog">
+          Verilog HDL Module
+        </button>
+      </div>
+
+      <!-- Tab 1: MUX Table -->
+      <div class="tab-pane active" id="tab-mux" role="tabpanel">
+        <div class="two-col-ref">
+          <div>
+            <h3>Control Select Truth Table</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>S1</th>
+                  <th>S0</th>
+                  <th>Mode</th>
+                  <th>Operation</th>
+                  <th>Vacated / Wrap Rule</th>
+                </tr>
+              </thead>
+              <tbody id="modeTruthBody">
+                <!-- Populated by app.js -->
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <h3>Per-Bit 4:1 Multiplexer Routing (<span id="muxKLabel">k = 1</span>)</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Output</th>
+                  <th>00 (SHL)</th>
+                  <th>01 (SHR)</th>
+                  <th>10 (ROL)</th>
+                  <th>11 (ROR)</th>
+                  <th>Live Value</th>
+                </tr>
+              </thead>
+              <tbody id="muxTableBody">
+                <!-- Populated by app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="equations-box" id="equationsBox">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+
+      <!-- Tab 2: Step Trace -->
+      <div class="tab-pane" id="tab-trace" role="tabpanel">
+        <div class="trace-toolbar">
+          <p class="muted-note">Press <strong>Step Clock (Y &rarr; A)</strong> or enable <strong>Auto</strong> to record sequential shift cycles.</p>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnClearTrace">Clear Trace</button>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cycle</th>
+                <th>Input A</th>
+                <th>Op (S1S0)</th>
+                <th>k</th>
+                <th>I_in</th>
+                <th>Output Y</th>
+                <th>C_out</th>
+                <th>Z</th>
+              </tr>
+            </thead>
+            <tbody id="traceBody">
+              <tr>
+                <td colspan="8" class="empty-cell">No clock steps recorded yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Verilog HDL -->
+      <div class="tab-pane" id="tab-verilog" role="tabpanel">
+        <div class="trace-toolbar">
+          <p class="muted-note">Synthesizable Verilog-2001 combinational 4-bit Left / Right / Circular Shift Unit.</p>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnCopyVerilog">Copy Verilog</button>
+            <a class="btn btn-ghost btn-sm" href="verilog/shift_unit_4bit.v" download="shift_unit_4bit.v">Download .v</a>
+          </div>
+        </div>
+        <pre class="code-block"><code id="verilogCode"></code></pre>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>4-Bit Left, Right &amp; Circular Shift Unit &middot; Pure HTML/CSS/ES6 &amp; SVG</span>
+      <span><a href="verilog/shift_unit_4bit.v" target="_blank" rel="noopener">shift_unit_4bit.v</a></span>
+    </footer>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
